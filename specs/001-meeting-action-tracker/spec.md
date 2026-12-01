@@ -20,6 +20,14 @@ The application has six screens: Name Entry, Calendar, Create Meeting (a pop-up)
 My Tasks, and Previous Meetings. The main navigation contains exactly three items: Calendar,
 My Tasks, and Previous Meetings.
 
+## Clarifications
+
+### Session 2026-12-01
+
+- Q: Which meetings appear in Previous Meetings, in what order, and what can be done with them? → A (user-approved): A meeting appears when its scheduled date is earlier than the current calendar date. Meetings dated today or in the future never appear. The list includes all such meetings regardless of the current user's name, attendance, or task completion status, sorted by date with the most recent first, showing title, date, and total task count. Selecting one opens its details. Past meetings also stay visible on the shared calendar, and users can still add tasks and update task statuses for them.
+- Q: Whose "today" decides what is previous? → A (default, not specified by the assignment; may be overridden): The viewer's own local calendar date.
+- Q: BRD and mockup unavailable → A (user-confirmed): Continue using the official assignment requirements already provided; the limitation stays documented below.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Identify myself by name (Priority: P1)
@@ -122,10 +130,14 @@ tasks, and opens one to see its details.
 
 **Acceptance Scenarios**:
 
-1. **Given** meetings dated before today exist, **When** the user opens Previous Meetings, **Then** each is listed with its title, date, and task count.
+1. **Given** meetings dated before today exist, **When** the user opens Previous Meetings, **Then** each is listed with its title, date, and total task count.
 2. **Given** the Previous Meetings list, **When** the user selects a meeting, **Then** its Meeting Details screen opens.
 3. **Given** a meeting dated today or later, **When** the Previous Meetings list is shown, **Then** that meeting is not listed.
 4. **Given** no previous meetings exist, **When** the user opens Previous Meetings, **Then** an empty-state message is shown.
+5. **Given** a past meeting that the current user is not an attendee of and has no tasks in, **When** the user opens Previous Meetings, **Then** the meeting is still listed (no filtering by name, attendance, or completion).
+6. **Given** past meetings on different dates, **When** the list is shown, **Then** they are ordered by date with the most recent first.
+7. **Given** a past meeting, **When** the user browses the shared calendar to its month, **Then** the meeting is still shown on its date.
+8. **Given** a past meeting's details, **When** the user adds a task or moves a task between statuses, **Then** the change is accepted and saved as for any other meeting, and the task count in the list reflects it.
 
 ---
 
@@ -216,9 +228,11 @@ remains usable on a phone-sized and a desktop-sized window.
 
 **Previous Meetings**
 
-- **FR-034**: The Previous Meetings screen MUST list every meeting dated before today, showing meeting title, meeting date, and task count.
+- **FR-034**: The Previous Meetings screen MUST list every meeting whose date is earlier than the viewer's current local calendar date, regardless of the current user's name, attendance, or task completion status, showing meeting title, meeting date, and total task count. Meetings dated today or later MUST NOT be listed.
 - **FR-035**: Selecting a meeting in the list MUST open its Meeting Details screen.
-- **FR-036**: The list MUST be ordered with the most recent meeting first, and MUST show an empty-state message when it has no entries.
+- **FR-036**: The list MUST be ordered by date descending (most recent first), and MUST show an empty-state message when it has no entries.
+- **FR-043**: Past meetings MUST remain visible on the shared calendar.
+- **FR-044**: Users MUST be able to add tasks to, and update task statuses in, past meetings exactly as for any other meeting.
 
 **Navigation, data, and general behavior**
 
@@ -254,7 +268,8 @@ remains usable on a phone-sized and a desktop-sized window.
 
 - **Current name remembered on the device**: After the name is entered, it is remembered on that device so a page refresh does not ask again, until "Not you? Switch" is used. This is the only thing kept on the device; all meeting and task data stays in the shared backend.
 - **Whitespace**: A name that is only spaces counts as empty. Otherwise the name is kept exactly as typed, including case and inner or surrounding spaces.
-- **"Previous" meaning**: A previous meeting is one whose date is earlier than today's date. The assignment does not define this. See Open Questions.
+- **"Previous" meaning (approved assumption)**: A previous meeting is one whose date is earlier than the current calendar date. The assignment does not explicitly define this filtering; the rule was approved by the user on 2026-12-01 (see Clarifications).
+- **"Today" (default, may be overridden)**: Today is the viewer's local calendar date.
 - **Past dates allowed**: Meetings may be created with any date, because the demonstration date (10 September 2026) may already be past.
 - **Attendees optional**: A meeting may be created with no attendees, and the creator is not added automatically. The demonstration lists Sheba explicitly.
 - **Not real-time**: Changes made by other users appear on the next load or refresh of a page. Live push updates are not required.
@@ -287,7 +302,8 @@ This specification is based only on the requirements supplied from the official 
 
 ## Open Questions (to confirm; no blocking clarification markers)
 
-1. **Definition of "Previous Meetings"**: Is it every meeting dated before today (assumed), or every meeting regardless of date, or meetings whose tasks are all completed? The demonstration expects "Project Discussion" (10 September 2026) to appear after Rahul completes his task. With the assumed rule this holds only when the demonstration is run after 10 September 2026.
+1. ~~Definition of "Previous Meetings"~~ **Resolved** (approved 2026-12-01; see Clarifications). Note: the demonstration's "Project Discussion" (10 September 2026) appears in Previous Meetings only when the demonstration is run after that date.
 2. **Attendee requirement**: Must a meeting have at least one attendee? Assumed no.
 3. **Task card content and ordering**: Are the card details and ordering assumed above acceptable? The mockup may define them.
 4. **Mockup and BRD**: Do the unavailable files contain labels, validation messages, or behaviors that differ from these assumptions?
+5. **"Today" reference**: Viewer's local date is assumed rather than a single fixed time zone.

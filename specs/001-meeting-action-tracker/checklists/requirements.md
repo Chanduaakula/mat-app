@@ -36,7 +36,7 @@
 - [x] Feature 3 Create Meeting pop-up: FR-013 to FR-018, User Story 2
 - [x] Feature 4 Meeting details: FR-019 to FR-026, User Story 3
 - [x] Feature 5 My Tasks Kanban: FR-027 to FR-033, User Story 4
-- [x] Feature 6 Previous Meetings: FR-034 to FR-036, User Story 5
+- [x] Feature 6 Previous Meetings: FR-034 to FR-036, FR-043, FR-044, User Story 5 (rule approved 2026-12-01, see spec Clarifications)
 - [x] Navigation limited to three items: FR-037, User Story 6
 - [x] Business rules (required fields, assignee is attendee, exact name match, shared data, reset acceptable): FR-002, FR-003, FR-014, FR-021, FR-022, FR-038, FR-039
 - [x] Out-of-scope items listed: FR-042 and Scope Boundaries
@@ -46,5 +46,5 @@
 ## Notes
 
 - Technology constraints from the assignment (React, Python REST, in-memory storage, Vercel, Render) are intentionally kept out of the spec and deferred to `/speckit-plan`. The spec uses "shared backend" only because the assignment requires it as a business rule.
-- Open Question 1 ("Previous Meetings" definition) is the main risk: it is recorded as an assumption and needs user confirmation. It is not a blocking clarification because a reasonable default exists.
-- Items are all checked after one review pass; none failed.
+- "Previous Meetings" rule: resolved and approved by the user on 2026-12-01 (recorded in Clarifications and Assumptions).
+- Re-verified after clarification: all items pass; 44 functional requirements, 0 clarification markers. Remaining open questions (2 to 5 in the spec) are low-impact defaults.
