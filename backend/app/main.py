@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .schemas import MeetingCreate, MeetingDetail, MeetingSummary, Task
+from .schemas import MeetingCreate, MeetingDetail, MeetingSummary, Task, TaskCreate
 from .store import MeetingRecord, NotFoundError, RuleError, TaskRecord, store
 
 LOCAL_ORIGIN = "http://localhost:5173"
@@ -119,3 +119,14 @@ def list_meetings() -> list[MeetingSummary]:
 def create_meeting(payload: MeetingCreate) -> MeetingDetail:
     meeting = store.create_meeting(payload.title, payload.date, payload.attendees)
     return _detail(meeting, [])
+
+
+@app.get("/api/meetings/{meeting_id}", response_model=MeetingDetail)
+def get_meeting(meeting_id: str) -> MeetingDetail:
+    meeting, tasks = store.get_meeting(meeting_id)
+    return _detail(meeting, tasks)
+
+
+@app.post("/api/meetings/{meeting_id}/tasks", response_model=Task, status_code=201)
+def create_task(meeting_id: str, payload: TaskCreate) -> Task:
+    return _task(store.create_task(meeting_id, payload.title, payload.assignee))

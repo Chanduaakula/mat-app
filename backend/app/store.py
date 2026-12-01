@@ -85,6 +85,50 @@ class Store:
             self.meetings[record.id] = record
             return record
 
+    def _tasks_of(self, meeting_id: str) -> list[TaskRecord]:
+        # caller must hold the lock; creation order
+        tasks = [t for t in self.tasks.values() if t.meeting_id == meeting_id]
+        return sorted(tasks, key=lambda t: t.created_seq)
+
+    def get_meeting(self, meeting_id: str) -> tuple[MeetingRecord, list[TaskRecord]]:
+        with self.lock:
+            meeting = self.meetings.get(meeting_id)
+            if meeting is None:
+                raise NotFoundError("Meeting not found")
+            return meeting, self._tasks_of(meeting_id)
+
+    # -- tasks ------------------------------------------------------------
+
+    def create_task(self, meeting_id: str, title: str, assignee: str) -> TaskRecord:
+        """Add a task. Anyone may add tasks to any meeting; the assignee must be an attendee."""
+        with self.lock:
+            meeting = self.meetings.get(meeting_id)
+            if meeting is None:
+                raise NotFoundError("Meeting not found")
+            # Rules from data-model.md: Task.title, Task.assignee, Task.status.
+            if not title.strip():
+                raise RuleError("title", "Task title is required")
+            if not assignee.strip():
+                raise RuleError("assignee", "Assignee is required")
+            if not meeting.attendees:
+                raise RuleError(
+                    "assignee",
+                    "This meeting has no attendees, so a task cannot be assigned. "
+                    "Create the meeting with at least one attendee.",
+                )
+            if assignee not in meeting.attendees:  # exact match, no normalization
+                raise RuleError("assignee", "Assignee must be one of the meeting's attendees")
+            record = TaskRecord(
+                id=str(uuid.uuid4()),
+                meeting_id=meeting_id,
+                title=title,
+                assignee=assignee,
+                status=Status.todo,
+                created_seq=self.next_seq(),
+            )
+            self.tasks[record.id] = record
+            return record
+
     def _task_count(self, meeting_id: str) -> int:
         # caller must hold the lock
         return sum(1 for task in self.tasks.values() if task.meeting_id == meeting_id)

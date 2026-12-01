@@ -210,3 +210,156 @@ def test_validation_errors_use_the_detail_and_field_shape(client):
     response = client.post("/api/meetings", json={"date": "2026-09-10"})
     assert response.status_code == 422
     assert response.json() == {"detail": "Title is required", "field": "title"}
+
+
+# ---------------------------------------------------------------------------
+# User Story 3: meeting details and tasks
+# ---------------------------------------------------------------------------
+
+
+def _meeting(client, attendees=("Sheba", "Rahul", "John"), title="Project Discussion"):
+    body = {"title": title, "date": "2026-09-10", "attendees": list(attendees)}
+    return client.post("/api/meetings", json=body).json()
+
+
+def _task(client, meeting_id, title="Prepare presentation", assignee="Rahul"):
+    return client.post(
+        f"/api/meetings/{meeting_id}/tasks", json={"title": title, "assignee": assignee}
+    )
+
+
+def test_get_meeting_returns_details_with_tasks_in_creation_order(client):
+    meeting = _meeting(client)
+    _task(client, meeting["id"], "Prepare presentation", "Rahul")
+    _task(client, meeting["id"], "Design document", "Sheba")
+    _task(client, meeting["id"], "Review presentation", "John")
+
+    response = client.get(f"/api/meetings/{meeting['id']}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["title"], body["date"]) == ("Project Discussion", "2026-09-10")
+    assert body["attendees"] == ["Sheba", "Rahul", "John"]
+    assert body["task_count"] == 3
+    assert [t["title"] for t in body["tasks"]] == [
+        "Prepare presentation",
+        "Design document",
+        "Review presentation",
+    ]
+    assert set(body["tasks"][0]) == {"id", "meeting_id", "title", "assignee", "status"}
+
+
+def test_get_unknown_meeting_returns_404(client):
+    response = client.get("/api/meetings/does-not-exist")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Meeting not found", "field": None}
+
+
+def test_create_task_returns_201_with_status_todo(client):
+    meeting = _meeting(client)
+    response = _task(client, meeting["id"])
+    assert response.status_code == 201
+    body = response.json()
+    assert body["title"] == "Prepare presentation"
+    assert body["assignee"] == "Rahul"
+    assert body["status"] == "todo"
+    assert body["meeting_id"] == meeting["id"]
+    assert body["id"]
+
+
+@pytest.mark.parametrize("title", ["", "   ", None])
+def test_task_title_is_required(client, title):
+    meeting = _meeting(client)
+    body = {"assignee": "Rahul"}
+    if title is not None:
+        body["title"] = title
+    response = client.post(f"/api/meetings/{meeting['id']}/tasks", json=body)
+    assert response.status_code == 422
+    assert response.json()["field"] == "title"
+    assert client.get(f"/api/meetings/{meeting['id']}").json()["tasks"] == []
+
+
+@pytest.mark.parametrize("assignee", ["", "   ", None])
+def test_task_assignee_is_required(client, assignee):
+    meeting = _meeting(client)
+    body = {"title": "Do it"}
+    if assignee is not None:
+        body["assignee"] = assignee
+    response = client.post(f"/api/meetings/{meeting['id']}/tasks", json=body)
+    assert response.status_code == 422
+    assert response.json()["field"] == "assignee"
+
+
+@pytest.mark.parametrize("assignee", ["Priya", "rahul", "RAHUL", " Rahul", "Rahul "])
+def test_assignee_must_exactly_match_an_attendee(client, assignee):
+    meeting = _meeting(client)
+    response = _task(client, meeting["id"], assignee=assignee)
+    assert response.status_code == 422
+    assert response.json()["field"] == "assignee"
+    assert "attendee" in response.json()["detail"].lower()
+    assert client.get(f"/api/meetings/{meeting['id']}").json()["tasks"] == []
+
+
+def test_meeting_without_attendees_cannot_receive_tasks(client):
+    meeting = _meeting(client, attendees=())
+    response = _task(client, meeting["id"], assignee="Rahul")
+    assert response.status_code == 422
+    assert "no attendees" in response.json()["detail"].lower()
+
+
+def test_task_for_unknown_meeting_returns_404(client):
+    response = _task(client, "does-not-exist")
+    assert response.status_code == 404
+
+
+def test_any_caller_can_add_tasks_to_any_meeting(client, second_client):
+    meeting = _meeting(client)
+    # a different client (another user) adds a task; no identity is involved
+    assert _task(second_client, meeting["id"], "From someone else", "Sheba").status_code == 201
+    assert client.get(f"/api/meetings/{meeting['id']}").json()["task_count"] == 1
+
+
+def test_task_counts_appear_in_the_meeting_list(client):
+    meeting = _meeting(client)
+    _task(client, meeting["id"])
+    _task(client, meeting["id"], "Design document", "Sheba")
+    assert client.get("/api/meetings").json()[0]["task_count"] == 2
+
+
+def test_tasks_of_different_meetings_are_not_mixed(client):
+    first = _meeting(client, title="One")
+    second = _meeting(client, title="Two")
+    _task(client, first["id"], "A")
+    assert client.get(f"/api/meetings/{second['id']}").json()["tasks"] == []
+
+
+def test_two_threads_adding_tasks_at_once_both_succeed(client, fresh_store):
+    from concurrent.futures import ThreadPoolExecutor
+
+    meeting = _meeting(client)
+
+    def add(i):
+        return fresh_store.create_task(meeting["id"], f"Task {i}", "Rahul").id
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        ids = list(pool.map(add, range(40)))
+
+    assert len(set(ids)) == 40
+    assert client.get(f"/api/meetings/{meeting['id']}").json()["task_count"] == 40
+
+
+def test_meetings_and_tasks_cannot_be_edited_or_deleted(client):
+    meeting = _meeting(client)
+    task = _task(client, meeting["id"]).json()
+    for method, path in [
+        ("put", f"/api/meetings/{meeting['id']}"),
+        ("patch", f"/api/meetings/{meeting['id']}"),
+        ("delete", f"/api/meetings/{meeting['id']}"),
+        ("put", f"/api/meetings/{meeting['id']}/tasks"),
+        ("delete", f"/api/meetings/{meeting['id']}/tasks"),
+        ("delete", f"/api/tasks/{task['id']}"),
+        ("put", f"/api/tasks/{task['id']}"),
+    ]:
+        assert client.request(method.upper(), path).status_code in (404, 405), (method, path)
+    # nothing changed
+    assert client.get(f"/api/meetings/{meeting['id']}").json()["title"] == "Project Discussion"

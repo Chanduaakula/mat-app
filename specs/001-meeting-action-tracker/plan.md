@@ -127,6 +127,7 @@ frontend/
 │   │   ├── KanbanBoard.jsx      # three columns and draggable cards
 │   │   └── StatusMessage.jsx    # loading, slow-start, and error display
 │   ├── utils/dates.js           # local-date helpers, month grid maths
+│   ├── utils/status.js          # task status values and their display labels
 │   ├── test/setup.js            # Vitest setup (jest-dom matchers)
 │   └── styles.css
 ├── tests/                       # Vitest + React Testing Library
