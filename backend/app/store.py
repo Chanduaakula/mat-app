@@ -7,7 +7,7 @@ The app must run as a single process/worker so every user shares this one store.
 import threading
 import uuid
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from itertools import count
 
 from .schemas import Status
@@ -64,12 +64,22 @@ class Store:
     # -- meetings ---------------------------------------------------------
 
     def create_meeting(self, title: str, meeting_date: date, attendees: list[str]) -> MeetingRecord:
+        # Rules from data-model.md: Meeting.title, Meeting.date, Meeting.attendees.
+        # Text is kept exactly as typed; it is only rejected when blank.
+        if not title.strip():
+            raise RuleError("title", "Title is required")
+        if isinstance(meeting_date, datetime) or not isinstance(meeting_date, date):
+            raise RuleError("date", "Date must be a date in the form YYYY-MM-DD")
+        if any(not name.strip() for name in attendees):
+            raise RuleError("attendees", "Attendee names cannot be empty")
+        unique_attendees = list(dict.fromkeys(attendees))  # exact-match de-duplication
+
         with self.lock:
             record = MeetingRecord(
                 id=str(uuid.uuid4()),
                 title=title,
                 date=meeting_date,
-                attendees=list(attendees),
+                attendees=unique_attendees,
                 created_seq=self.next_seq(),
             )
             self.meetings[record.id] = record

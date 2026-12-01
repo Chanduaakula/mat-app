@@ -30,6 +30,9 @@ function buildQuery(params) {
 
 export const listMeetings = () => request('/api/meetings')
 
+export const createMeeting = (payload) =>
+  request('/api/meetings', { method: 'POST', body: payload })
+
 export async function request(path, { method = 'GET', body, params } = {}) {
   const url = `${apiBaseUrl()}${path}${buildQuery(params)}`
   const options = { method, headers: {} }

@@ -107,3 +107,106 @@ def test_calendar_list_is_shared_between_clients(client, second_client, fresh_st
     second = second_client.get("/api/meetings").json()
     assert first == second
     assert first[0]["title"] == "Project Discussion"
+
+
+# ---------------------------------------------------------------------------
+# User Story 2: meeting creation (POST /api/meetings)
+# ---------------------------------------------------------------------------
+
+import pytest  # noqa: E402
+
+VALID = {"title": "Project Discussion", "date": "2026-09-10", "attendees": ["Sheba", "Rahul", "John"]}
+
+
+def test_create_meeting_returns_201_with_detail(client):
+    response = client.post("/api/meetings", json=VALID)
+    assert response.status_code == 201
+    body = response.json()
+    assert body["title"] == "Project Discussion"
+    assert body["date"] == "2026-09-10"
+    assert body["attendees"] == ["Sheba", "Rahul", "John"]
+    assert body["task_count"] == 0
+    assert body["tasks"] == []
+    assert body["id"]
+
+
+def test_created_meeting_appears_in_the_calendar_list_for_everyone(client, second_client):
+    client.post("/api/meetings", json=VALID)
+    assert [m["title"] for m in second_client.get("/api/meetings").json()] == ["Project Discussion"]
+
+
+@pytest.mark.parametrize("title", [None, "", "   ", "\t\n"])
+def test_missing_or_blank_title_is_rejected(client, title):
+    body = {k: v for k, v in VALID.items() if k != "title"}
+    if title is not None:
+        body["title"] = title
+    response = client.post("/api/meetings", json=body)
+    assert response.status_code == 422
+    assert response.json()["field"] == "title"
+    assert "required" in response.json()["detail"].lower()
+    assert client.get("/api/meetings").json() == []
+
+
+@pytest.mark.parametrize(
+    "bad_date",
+    [
+        None,
+        "",
+        "   ",
+        "2026-02-30",  # not a real calendar date
+        "2026-13-01",
+        "2026-09-10T00:00:00",  # date-time, not date-only
+        "2026-09-10T00:00:00Z",
+        "2026-09-10 00:00:00",
+        "10/09/2026",
+        "2026-9-10",
+        20260910,
+    ],
+)
+def test_missing_invalid_or_datetime_date_is_rejected(client, bad_date):
+    body = {k: v for k, v in VALID.items() if k != "date"}
+    if bad_date is not None:
+        body["date"] = bad_date
+    response = client.post("/api/meetings", json=body)
+    assert response.status_code == 422, bad_date
+    assert response.json()["field"] == "date"
+    assert client.get("/api/meetings").json() == []
+
+
+@pytest.mark.parametrize("meeting_date", ["2020-01-01", "2026-12-01", "2099-12-31"])
+def test_past_present_and_future_dates_are_accepted(client, meeting_date):
+    response = client.post("/api/meetings", json={**VALID, "date": meeting_date})
+    assert response.status_code == 201
+    assert response.json()["date"] == meeting_date
+
+
+def test_attendees_are_optional(client):
+    no_key = {k: v for k, v in VALID.items() if k != "attendees"}
+    assert client.post("/api/meetings", json=no_key).json()["attendees"] == []
+    assert client.post("/api/meetings", json={**VALID, "attendees": []}).json()["attendees"] == []
+
+
+def test_blank_attendee_names_are_rejected(client):
+    for names in (["Sheba", ""], ["Sheba", "   "]):
+        response = client.post("/api/meetings", json={**VALID, "attendees": names})
+        assert response.status_code == 422
+        assert response.json()["field"] == "attendees"
+    assert client.get("/api/meetings").json() == []
+
+
+def test_exact_duplicate_attendees_collapse_to_one_keeping_first_position(client):
+    response = client.post("/api/meetings", json={**VALID, "attendees": ["Sheba", "Rahul", "Sheba"]})
+    assert response.json()["attendees"] == ["Sheba", "Rahul"]
+
+
+def test_text_is_stored_exactly_as_typed(client):
+    body = {"title": "  Project  Discussion ", "date": "2026-09-10", "attendees": ["rahul", "Rahul", " Rahul"]}
+    created = client.post("/api/meetings", json=body).json()
+    assert created["title"] == "  Project  Discussion "
+    assert created["attendees"] == ["rahul", "Rahul", " Rahul"]  # no case-folding, no trimming
+
+
+def test_validation_errors_use_the_detail_and_field_shape(client):
+    response = client.post("/api/meetings", json={"date": "2026-09-10"})
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Title is required", "field": "title"}

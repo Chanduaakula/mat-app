@@ -7,8 +7,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .schemas import MeetingSummary
-from .store import MeetingRecord, NotFoundError, RuleError, store
+from .schemas import MeetingCreate, MeetingDetail, MeetingSummary, Task
+from .store import MeetingRecord, NotFoundError, RuleError, TaskRecord, store
 
 LOCAL_ORIGIN = "http://localhost:5173"
 
@@ -86,6 +86,23 @@ def _summary(meeting: MeetingRecord, task_count: int) -> MeetingSummary:
     )
 
 
+def _task(task: TaskRecord) -> Task:
+    return Task(
+        id=task.id,
+        meeting_id=task.meeting_id,
+        title=task.title,
+        assignee=task.assignee,
+        status=task.status,
+    )
+
+
+def _detail(meeting: MeetingRecord, tasks: list[TaskRecord]) -> MeetingDetail:
+    return MeetingDetail(
+        **_summary(meeting, len(tasks)).model_dump(),
+        tasks=[_task(task) for task in tasks],
+    )
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -96,3 +113,9 @@ def health() -> dict[str, str]:
 @app.get("/api/meetings", response_model=list[MeetingSummary])
 def list_meetings() -> list[MeetingSummary]:
     return [_summary(meeting, count) for meeting, count in store.list_meetings()]
+
+
+@app.post("/api/meetings", response_model=MeetingDetail, status_code=201)
+def create_meeting(payload: MeetingCreate) -> MeetingDetail:
+    meeting = store.create_meeting(payload.title, payload.date, payload.attendees)
+    return _detail(meeting, [])

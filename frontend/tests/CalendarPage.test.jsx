@@ -7,6 +7,7 @@ import * as client from '../src/api/client.js'
 vi.mock('../src/api/client.js', async (importOriginal) => ({
   ...(await importOriginal()),
   listMeetings: vi.fn(),
+  createMeeting: vi.fn(),
 }))
 
 const projectDiscussion = {
@@ -69,6 +70,42 @@ describe('CalendarPage', () => {
     client.listMeetings.mockResolvedValue([])
     renderPage()
     expect(await screen.findByRole('button', { name: '+ New Meeting' })).toBeInTheDocument()
+  })
+
+  it('opens the New Meeting dialog, and a created meeting appears on its date', async () => {
+    client.listMeetings.mockResolvedValueOnce([])
+    client.listMeetings.mockResolvedValueOnce([projectDiscussion])
+    client.createMeeting.mockResolvedValue({ ...projectDiscussion, tasks: [] })
+    const { container } = renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: '+ New Meeting' }))
+    expect(screen.getByRole('dialog', { name: 'New Meeting' })).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Meeting title'), 'Project Discussion')
+    await userEvent.type(screen.getByLabelText('Meeting date'), '2026-09-10')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(client.createMeeting).toHaveBeenCalledWith({
+      title: 'Project Discussion',
+      date: '2026-09-10',
+      attendees: [],
+    })
+    await waitFor(() =>
+      expect(container.querySelector('[data-date="2026-09-10"]')).toHaveTextContent(
+        'Project Discussion',
+      ),
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(client.listMeetings).toHaveBeenCalledTimes(2)
+  })
+
+  it('closes the dialog with Cancel without creating anything', async () => {
+    client.listMeetings.mockResolvedValue([])
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: '+ New Meeting' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(client.createMeeting).not.toHaveBeenCalled()
   })
 
   it('shows a loading message, then an error with Retry that reloads', async () => {
