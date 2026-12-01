@@ -1,0 +1,19 @@
+# Render Blueprint for the MAT backend (FastAPI, in-memory data).
+# One service, one process: every user must share the same in-memory store, so do not add workers
+# or scale to more than one instance. Data is lost whenever the service restarts or redeploys.
+services:
+  - type: web
+    name: mat-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      # Exact origin of the Vercel site, for example https://mat-app.vercel.app (no trailing slash).
+      # Set this by hand in the Render dashboard after the frontend is deployed.
+      - key: CORS_ORIGINS
+        sync: false

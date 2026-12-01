@@ -49,6 +49,28 @@ Not covered by these runs, recorded honestly:
 - Only Chrome was used. Edge, Firefox, and Safari were not exercised.
 - At 360 px a long meeting title is truncated inside a calendar cell (for example "Pro..."); it stays tappable and the full title shows on the details page.
 
+## Production build against a Render-style backend
+
+Run on 2026-12-01 (T061, T062). This simulates the deployed setup on one machine: the frontend is
+the production build (`npm run build`, served by `vite preview` on `http://localhost:4173`) and the
+backend is started as Render will start it (`uvicorn app.main:app --host 0.0.0.0 --port 8000`, one
+process) with `CORS_ORIGINS=http://localhost:4173`. The frontend was built with
+`VITE_API_BASE_URL=http://localhost:8000/` (deliberately with a trailing slash). The two services
+are on different origins, as Vercel and Render will be.
+
+| Check | Result |
+|---|---|
+| Full 14-step demonstration (same scripted Chrome run as above) against the production build | 13 of 13 scripted steps passed |
+| CORS preflight (`OPTIONS`) for `POST` and `PATCH` with `Content-Type` from the allowed origin | 200, `Access-Control-Allow-Origin` set, methods `GET, POST, PATCH, OPTIONS` |
+| Same preflight from an unlisted origin (`http://localhost:4174`, `https://evil.example`) | 400, no allow-origin header |
+| Real `POST /api/meetings` from the allowed origin | 201 with the allow-origin header |
+| Browser on an unlisted origin (`http://localhost:4174`) | Browser blocks the API calls; the app shows "Cannot reach the server" with a Retry button |
+| Deep links `/meetings/<id>` and `/my-tasks` opened directly and refreshed on the production build | Passed (note: `vite preview` always falls back to `index.html`, so this does not prove the Vercel rewrite; that is checked in T064) |
+
+`render.yaml` and `frontend/vercel.json` parse correctly. Neither has been exercised on Render or
+Vercel yet, so `PYTHON_VERSION` `3.12.10` acceptance and the Vercel Node version are still to be
+confirmed at deployment (T063).
+
 ## Live two-browser demonstration (Vercel + Render)
 
 _To be filled in (T064)._
