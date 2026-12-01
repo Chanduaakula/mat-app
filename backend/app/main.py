@@ -2,12 +2,20 @@
 
 import os
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .schemas import MeetingCreate, MeetingDetail, MeetingSummary, Task, TaskCreate
+from .schemas import (
+    MeetingCreate,
+    MeetingDetail,
+    MeetingSummary,
+    Task,
+    TaskCreate,
+    TaskStatusUpdate,
+    TaskWithMeeting,
+)
 from .store import MeetingRecord, NotFoundError, RuleError, TaskRecord, store
 
 LOCAL_ORIGIN = "http://localhost:5173"
@@ -130,3 +138,22 @@ def get_meeting(meeting_id: str) -> MeetingDetail:
 @app.post("/api/meetings/{meeting_id}/tasks", response_model=Task, status_code=201)
 def create_task(meeting_id: str, payload: TaskCreate) -> Task:
     return _task(store.create_task(meeting_id, payload.title, payload.assignee))
+
+
+@app.get("/api/tasks", response_model=list[TaskWithMeeting])
+def list_tasks(assignee: str = Query(...)) -> list[TaskWithMeeting]:
+    if not assignee.strip():
+        raise RuleError("assignee", "Assignee is required")
+    return [
+        TaskWithMeeting(
+            **_task(task).model_dump(),
+            meeting_title=meeting.title,
+            meeting_date=meeting.date,
+        )
+        for task, meeting in store.list_tasks_by_assignee(assignee)
+    ]
+
+
+@app.patch("/api/tasks/{task_id}", response_model=Task)
+def update_task(task_id: str, payload: TaskStatusUpdate) -> Task:
+    return _task(store.update_task_status(task_id, payload.status))

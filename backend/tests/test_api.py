@@ -363,3 +363,175 @@ def test_meetings_and_tasks_cannot_be_edited_or_deleted(client):
         assert client.request(method.upper(), path).status_code in (404, 405), (method, path)
     # nothing changed
     assert client.get(f"/api/meetings/{meeting['id']}").json()["title"] == "Project Discussion"
+
+
+# ---------------------------------------------------------------------------
+# User Story 4: My Tasks (GET /api/tasks) and status changes (PATCH /api/tasks/{id})
+# ---------------------------------------------------------------------------
+
+
+def _demo(client):
+    """Sheba's meeting with the three demo tasks; returns (meeting, {title: task})."""
+    meeting = _meeting(client)
+    tasks = {}
+    for title, who in [
+        ("Prepare presentation", "Rahul"),
+        ("Design document", "Sheba"),
+        ("Review presentation", "John"),
+    ]:
+        tasks[title] = _task(client, meeting["id"], title, who).json()
+    return meeting, tasks
+
+
+def test_my_tasks_returns_only_tasks_assigned_to_that_exact_name(client):
+    meeting, _ = _demo(client)
+    response = client.get("/api/tasks", params={"assignee": "Rahul"})
+    assert response.status_code == 200
+    body = response.json()
+    assert [t["title"] for t in body] == ["Prepare presentation"]
+    assert body[0]["assignee"] == "Rahul"
+    assert body[0]["meeting_title"] == "Project Discussion"
+    assert body[0]["meeting_date"] == "2026-09-10"
+    assert body[0]["meeting_id"] == meeting["id"]
+    assert body[0]["status"] == "todo"
+
+
+def test_my_tasks_matching_is_exact_not_case_insensitive(client):
+    _demo(client)
+    assert client.get("/api/tasks", params={"assignee": "rahul"}).json() == []
+    assert client.get("/api/tasks", params={"assignee": "RAHUL"}).json() == []
+    assert client.get("/api/tasks", params={"assignee": "Rahul "}).json() == []
+
+
+def test_my_tasks_spans_all_meetings_in_creation_order(client):
+    first = _meeting(client, title="One")
+    second = _meeting(client, title="Two")
+    _task(client, first["id"], "a", "Rahul")
+    _task(client, second["id"], "b", "Rahul")
+    _task(client, first["id"], "c", "Rahul")
+    titles = [t["title"] for t in client.get("/api/tasks", params={"assignee": "Rahul"}).json()]
+    assert titles == ["a", "b", "c"]
+
+
+def test_my_tasks_for_unknown_name_is_empty_not_an_error(client):
+    _demo(client)
+    response = client.get("/api/tasks", params={"assignee": "Nobody"})
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+@pytest.mark.parametrize("name", ["Mary Ann", "A+B", "R&D", "Zoë", "50% off"])
+def test_names_with_spaces_and_symbols_match_exactly(client, name):
+    meeting = _meeting(client, attendees=(name, "Other"))
+    _task(client, meeting["id"], "T", name)
+    body = client.get("/api/tasks", params={"assignee": name}).json()
+    assert [t["assignee"] for t in body] == [name]
+
+
+def test_my_tasks_requires_a_name(client):
+    for params in ({}, {"assignee": ""}, {"assignee": "   "}):
+        response = client.get("/api/tasks", params=params)
+        assert response.status_code == 422, params
+        assert response.json()["field"] == "assignee"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("todo", "in_progress"),
+        ("in_progress", "completed"),
+        ("completed", "todo"),  # backward moves are allowed
+        ("todo", "completed"),
+    ],
+)
+def test_status_can_move_between_any_two_columns(client, path):
+    meeting, tasks = _demo(client)
+    task_id = tasks["Prepare presentation"]["id"]
+    start, end = path
+    if start != "todo":
+        client.patch(f"/api/tasks/{task_id}", json={"status": start})
+    response = client.patch(f"/api/tasks/{task_id}", json={"status": end})
+    assert response.status_code == 200
+    assert response.json()["status"] == end
+    assert response.json()["id"] == task_id
+
+
+def test_same_status_is_accepted_and_changes_nothing(client):
+    _, tasks = _demo(client)
+    task = tasks["Prepare presentation"]
+    response = client.patch(f"/api/tasks/{task['id']}", json={"status": "todo"})
+    assert response.status_code == 200
+    assert response.json() == task
+
+
+def test_status_change_is_stored_and_visible_to_another_user(client, second_client):
+    meeting, tasks = _demo(client)
+    task_id = tasks["Prepare presentation"]["id"]
+    client.patch(f"/api/tasks/{task_id}", json={"status": "in_progress"})
+    client.patch(f"/api/tasks/{task_id}", json={"status": "completed"})
+
+    # Sheba (another browser) sees it on the meeting page...
+    detail = second_client.get(f"/api/meetings/{meeting['id']}").json()
+    by_title = {t["title"]: t["status"] for t in detail["tasks"]}
+    assert by_title["Prepare presentation"] == "completed"
+    assert by_title["Design document"] == "todo"
+    # ...and in Rahul's own list
+    mine = second_client.get("/api/tasks", params={"assignee": "Rahul"}).json()
+    assert mine[0]["status"] == "completed"
+
+
+@pytest.mark.parametrize("status", ["done", "DONE", "To Do", "", None, 3])
+def test_invalid_status_is_rejected(client, status):
+    _, tasks = _demo(client)
+    task_id = tasks["Prepare presentation"]["id"]
+    response = client.patch(f"/api/tasks/{task_id}", json={"status": status})
+    assert response.status_code == 422
+    assert response.json()["field"] == "status"
+    assert client.get("/api/tasks", params={"assignee": "Rahul"}).json()[0]["status"] == "todo"
+
+
+def test_missing_status_is_rejected(client):
+    _, tasks = _demo(client)
+    response = client.patch(f"/api/tasks/{tasks['Design document']['id']}", json={})
+    assert response.status_code == 422
+    assert response.json()["field"] == "status"
+
+
+def test_no_other_task_field_can_be_changed(client):
+    _, tasks = _demo(client)
+    task = tasks["Prepare presentation"]
+    for extra in ({"title": "Hacked"}, {"assignee": "Sheba"}, {"meeting_id": "x"}):
+        response = client.patch(f"/api/tasks/{task['id']}", json={"status": "completed", **extra})
+        assert response.status_code == 422, extra
+    unchanged = client.get("/api/tasks", params={"assignee": "Rahul"}).json()[0]
+    assert (unchanged["title"], unchanged["assignee"], unchanged["status"]) == (
+        "Prepare presentation",
+        "Rahul",
+        "todo",
+    )
+
+
+def test_status_change_for_unknown_task_returns_404(client):
+    response = client.patch("/api/tasks/does-not-exist", json={"status": "completed"})
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Task not found", "field": None}
+
+
+def test_concurrent_status_updates_do_not_lose_data(client, fresh_store):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.schemas import Status
+
+    meeting = _meeting(client)
+    ids = [fresh_store.create_task(meeting["id"], f"T{i}", "Rahul").id for i in range(30)]
+
+    def move(task_id):
+        fresh_store.update_task_status(task_id, Status.in_progress)
+        fresh_store.update_task_status(task_id, Status.completed)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(move, ids))
+
+    statuses = {t["status"] for t in client.get("/api/tasks", params={"assignee": "Rahul"}).json()}
+    assert statuses == {"completed"}
+    assert client.get(f"/api/meetings/{meeting['id']}").json()["task_count"] == 30

@@ -33,7 +33,12 @@ export const listMeetings = () => request('/api/meetings')
 export const createMeeting = (payload) =>
   request('/api/meetings', { method: 'POST', body: payload })
 
-export const getMeeting = (id) => request(`/api/meetings/${encodeURIComponent(id)}`)
+export const listTasksByAssignee = (assignee) => request('/api/tasks', { params: { assignee } })
+
+export const updateTaskStatus = (taskId, status) =>
+  request(`/api/tasks/${encodeURIComponent(taskId)}`, { method: 'PATCH', body: { status } })
+
+export const getMeeting =(id) => request(`/api/meetings/${encodeURIComponent(id)}`)
 
 export const createTask = (meetingId, payload) =>
   request(`/api/meetings/${encodeURIComponent(meetingId)}/tasks`, { method: 'POST', body: payload })

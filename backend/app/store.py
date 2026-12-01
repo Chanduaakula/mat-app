@@ -6,7 +6,7 @@ The app must run as a single process/worker so every user shares this one store.
 
 import threading
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from itertools import count
 
@@ -128,6 +128,24 @@ class Store:
             )
             self.tasks[record.id] = record
             return record
+
+    def list_tasks_by_assignee(self, assignee: str) -> list[tuple[TaskRecord, MeetingRecord]]:
+        """Tasks whose assignee exactly equals `assignee` (case-sensitive, no trimming)."""
+        with self.lock:
+            mine = sorted(
+                (t for t in self.tasks.values() if t.assignee == assignee),
+                key=lambda t: t.created_seq,
+            )
+            return [(replace(t), self.meetings[t.meeting_id]) for t in mine]
+
+    def update_task_status(self, task_id: str, status: Status) -> TaskRecord:
+        """Change a task's status; the only change a task allows. Any status to any other."""
+        with self.lock:
+            task = self.tasks.get(task_id)
+            if task is None:
+                raise NotFoundError("Task not found")
+            task.status = status
+            return replace(task)
 
     def _task_count(self, meeting_id: str) -> int:
         # caller must hold the lock
