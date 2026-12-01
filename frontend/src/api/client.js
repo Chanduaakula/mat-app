@@ -30,7 +30,11 @@ function buildQuery(params) {
 
 export const listMeetings = () => request('/api/meetings')
 
-export const createMeeting = (payload) =>
+// `beforeISO` is the viewer's local date as "YYYY-MM-DD".
+export const listPreviousMeetings = (beforeISO) =>
+  request('/api/meetings', { params: { before: beforeISO } })
+
+export const createMeeting =(payload) =>
   request('/api/meetings', { method: 'POST', body: payload })
 
 export const listTasksByAssignee = (assignee) => request('/api/tasks', { params: { assignee } })

@@ -15,6 +15,7 @@ from .schemas import (
     TaskCreate,
     TaskStatusUpdate,
     TaskWithMeeting,
+    parse_iso_date,
 )
 from .store import MeetingRecord, NotFoundError, RuleError, TaskRecord, store
 
@@ -119,8 +120,15 @@ def health() -> dict[str, str]:
 # Endpoints are plain `def` so FastAPI runs them in a thread pool; the store's lock
 # keeps concurrent requests from losing updates.
 @app.get("/api/meetings", response_model=list[MeetingSummary])
-def list_meetings() -> list[MeetingSummary]:
-    return [_summary(meeting, count) for meeting, count in store.list_meetings()]
+def list_meetings(before: str | None = Query(None)) -> list[MeetingSummary]:
+    """All meetings (calendar), or only those before the viewer's local date (Previous Meetings)."""
+    before_date = None
+    if before is not None:
+        try:
+            before_date = parse_iso_date(before, "Date")  # same date-only rule as Meeting.date
+        except ValueError as error:
+            raise RuleError("before", str(error)) from None
+    return [_summary(meeting, count) for meeting, count in store.list_meetings(before_date)]
 
 
 @app.post("/api/meetings", response_model=MeetingDetail, status_code=201)

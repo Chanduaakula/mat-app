@@ -151,10 +151,19 @@ class Store:
         # caller must hold the lock
         return sum(1 for task in self.tasks.values() if task.meeting_id == meeting_id)
 
-    def list_meetings(self) -> list[tuple[MeetingRecord, int]]:
-        """All meetings with their task counts: date ascending, ties in creation order."""
+    def list_meetings(self, before: date | None = None) -> list[tuple[MeetingRecord, int]]:
+        """Meetings with their total task counts.
+
+        Without `before` (the calendar): date ascending, ties in creation order.
+        With `before` (Previous Meetings): only meetings dated strictly earlier than `before`,
+        date descending, ties newest created first. Nothing about the user is involved.
+        """
         with self.lock:
-            ordered = sorted(self.meetings.values(), key=lambda m: (m.date, m.created_seq))
+            if before is None:
+                ordered = sorted(self.meetings.values(), key=lambda m: (m.date, m.created_seq))
+            else:
+                earlier = (m for m in self.meetings.values() if m.date < before)
+                ordered = sorted(earlier, key=lambda m: (m.date, m.created_seq), reverse=True)
             return [(m, self._task_count(m.id)) for m in ordered]
 
 

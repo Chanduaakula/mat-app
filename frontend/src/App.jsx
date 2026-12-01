@@ -5,6 +5,7 @@ import CalendarPage from './pages/CalendarPage.jsx'
 import MeetingDetailsPage from './pages/MeetingDetailsPage.jsx'
 import MyTasksPage from './pages/MyTasksPage.jsx'
 import NameEntryPage from './pages/NameEntryPage.jsx'
+import PreviousMeetingsPage from './pages/PreviousMeetingsPage.jsx'
 
 function NotFound() {
   return (
@@ -57,6 +58,7 @@ export default function App() {
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/meetings/:id" element={<MeetingDetailsPage />} />
             <Route path="/my-tasks" element={<MyTasksPage />} />
+            <Route path="/previous" element={<PreviousMeetingsPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

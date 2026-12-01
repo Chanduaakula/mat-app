@@ -535,3 +535,94 @@ def test_concurrent_status_updates_do_not_lose_data(client, fresh_store):
     statuses = {t["status"] for t in client.get("/api/tasks", params={"assignee": "Rahul"}).json()}
     assert statuses == {"completed"}
     assert client.get(f"/api/meetings/{meeting['id']}").json()["task_count"] == 30
+
+
+# ---------------------------------------------------------------------------
+# User Story 5: Previous Meetings (GET /api/meetings?before=YYYY-MM-DD)
+# ---------------------------------------------------------------------------
+
+
+def _meeting_on(client, title, day, attendees=("Sheba", "Rahul", "John")):
+    body = {"title": title, "date": day, "attendees": list(attendees)}
+    return client.post("/api/meetings", json=body).json()
+
+
+def test_previous_list_has_only_meetings_strictly_before_the_given_date(client):
+    _meeting_on(client, "past", "2026-09-10")
+    _meeting_on(client, "yesterday", "2026-11-30")
+    _meeting_on(client, "today", "2026-12-01")
+    _meeting_on(client, "tomorrow", "2026-12-02")
+    _meeting_on(client, "far future", "2030-01-01")
+
+    body = client.get("/api/meetings", params={"before": "2026-12-01"}).json()
+
+    assert [m["title"] for m in body] == ["yesterday", "past"]  # today and later are excluded
+
+
+def test_previous_list_is_sorted_by_date_descending_with_newest_created_first_on_ties(client):
+    _meeting_on(client, "oldest", "2026-01-05")
+    _meeting_on(client, "tie first created", "2026-09-10")
+    _meeting_on(client, "recent", "2026-11-01")
+    _meeting_on(client, "tie second created", "2026-09-10")
+
+    titles = [m["title"] for m in client.get("/api/meetings", params={"before": "2026-12-01"}).json()]
+
+    assert titles == ["recent", "tie second created", "tie first created", "oldest"]
+
+
+def test_previous_list_shows_title_date_and_total_task_count(client):
+    meeting = _meeting_on(client, "Project Discussion", "2026-09-10")
+    for title, who in [("a", "Rahul"), ("b", "Sheba"), ("c", "John")]:
+        _task(client, meeting["id"], title, who)
+    # completing a task does not change the total
+    first = client.get(f"/api/meetings/{meeting['id']}").json()["tasks"][0]["id"]
+    client.patch(f"/api/tasks/{first}", json={"status": "completed"})
+
+    body = client.get("/api/meetings", params={"before": "2026-12-01"}).json()
+
+    assert body[0]["title"] == "Project Discussion"
+    assert body[0]["date"] == "2026-09-10"
+    assert body[0]["task_count"] == 3
+
+
+def test_previous_list_includes_all_past_meetings_whoever_asks_and_whatever_the_state(
+    client, second_client
+):
+    _meeting_on(client, "Sheba only", "2026-09-10", attendees=("Sheba",))  # no tasks at all
+    done = _meeting_on(client, "All done", "2026-09-11", attendees=("John",))
+    task = _task(client, done["id"], "x", "John").json()
+    client.patch(f"/api/tasks/{task['id']}", json={"status": "completed"})
+
+    for who in (client, second_client):  # no user name is part of the request
+        titles = [m["title"] for m in who.get("/api/meetings", params={"before": "2026-12-01"}).json()]
+        assert titles == ["All done", "Sheba only"]
+
+
+def test_the_boundary_follows_the_date_the_client_sends(client):
+    _meeting_on(client, "On the 10th", "2026-09-10")
+    assert client.get("/api/meetings", params={"before": "2026-09-10"}).json() == []
+    assert len(client.get("/api/meetings", params={"before": "2026-09-11"}).json()) == 1
+
+
+@pytest.mark.parametrize(
+    "bad", ["", "   ", "2026-02-30", "2026-12-01T00:00:00", "2026-12-01T00:00:00Z", "12/01/2026", "tomorrow"]
+)
+def test_invalid_before_is_rejected(client, bad):
+    response = client.get("/api/meetings", params={"before": bad})
+    assert response.status_code == 422, bad
+    assert response.json()["field"] == "before"
+
+
+def test_past_meetings_stay_on_the_calendar_list(client):
+    _meeting_on(client, "Past", "2020-01-01")
+    assert [m["title"] for m in client.get("/api/meetings").json()] == ["Past"]
+
+
+def test_tasks_can_still_be_added_and_moved_in_past_meetings(client):
+    meeting = _meeting_on(client, "Past", "2020-01-01")
+    created = _task(client, meeting["id"], "Late task", "Rahul")
+    assert created.status_code == 201
+    moved = client.patch(f"/api/tasks/{created.json()['id']}", json={"status": "in_progress"})
+    assert moved.status_code == 200
+    body = client.get("/api/meetings", params={"before": "2026-12-01"}).json()
+    assert body[0]["task_count"] == 1
