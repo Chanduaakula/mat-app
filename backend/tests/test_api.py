@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import date
 
 from fastapi.exceptions import RequestValidationError
 
@@ -73,3 +74,36 @@ def test_cors_unlisted_origin_gets_no_allow_origin_header(client):
     assert "access-control-allow-origin" not in response.headers
     plain = client.get("/health", headers={"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in plain.headers
+
+
+# ---------------------------------------------------------------------------
+# User Story 2: shared calendar (GET /api/meetings without a filter)
+# ---------------------------------------------------------------------------
+
+
+def test_calendar_list_is_empty_when_no_meetings(client):
+    response = client.get("/api/meetings")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_calendar_list_orders_by_date_then_creation_and_has_task_count(client, fresh_store):
+    fresh_store.create_meeting("Later", date(2026, 10, 1), ["A"])
+    fresh_store.create_meeting("Same day first", date(2026, 9, 10), [])
+    fresh_store.create_meeting("Same day second", date(2026, 9, 10), ["Sheba", "Rahul"])
+
+    body = client.get("/api/meetings").json()
+
+    assert [m["title"] for m in body] == ["Same day first", "Same day second", "Later"]
+    assert body[1]["date"] == "2026-09-10"
+    assert body[1]["attendees"] == ["Sheba", "Rahul"]
+    assert body[1]["task_count"] == 0
+    assert set(body[0]) == {"id", "title", "date", "attendees", "task_count"}
+
+
+def test_calendar_list_is_shared_between_clients(client, second_client, fresh_store):
+    fresh_store.create_meeting("Project Discussion", date(2026, 9, 10), ["Sheba"])
+    first = client.get("/api/meetings").json()
+    second = second_client.get("/api/meetings").json()
+    assert first == second
+    assert first[0]["title"] == "Project Discussion"

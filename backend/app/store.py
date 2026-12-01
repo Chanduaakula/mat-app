@@ -5,6 +5,7 @@ The app must run as a single process/worker so every user shares this one store.
 """
 
 import threading
+import uuid
 from dataclasses import dataclass, field
 from datetime import date
 from itertools import count
@@ -59,6 +60,30 @@ class Store:
             self.meetings.clear()
             self.tasks.clear()
             self._seq = count(1)
+
+    # -- meetings ---------------------------------------------------------
+
+    def create_meeting(self, title: str, meeting_date: date, attendees: list[str]) -> MeetingRecord:
+        with self.lock:
+            record = MeetingRecord(
+                id=str(uuid.uuid4()),
+                title=title,
+                date=meeting_date,
+                attendees=list(attendees),
+                created_seq=self.next_seq(),
+            )
+            self.meetings[record.id] = record
+            return record
+
+    def _task_count(self, meeting_id: str) -> int:
+        # caller must hold the lock
+        return sum(1 for task in self.tasks.values() if task.meeting_id == meeting_id)
+
+    def list_meetings(self) -> list[tuple[MeetingRecord, int]]:
+        """All meetings with their task counts: date ascending, ties in creation order."""
+        with self.lock:
+            ordered = sorted(self.meetings.values(), key=lambda m: (m.date, m.created_seq))
+            return [(m, self._task_count(m.id)) for m in ordered]
 
 
 store = Store()

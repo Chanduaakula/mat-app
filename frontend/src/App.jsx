@@ -1,6 +1,7 @@
 import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import NavBar from './components/NavBar.jsx'
 import { useUser } from './context/UserContext.jsx'
+import CalendarPage from './pages/CalendarPage.jsx'
 import NameEntryPage from './pages/NameEntryPage.jsx'
 
 function NotFound() {
@@ -51,6 +52,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route element={<RequireName />}>
+            <Route path="/calendar" element={<CalendarPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

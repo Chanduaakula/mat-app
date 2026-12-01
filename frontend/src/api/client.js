@@ -28,6 +28,8 @@ function buildQuery(params) {
   return text ? `?${text}` : ''
 }
 
+export const listMeetings = () => request('/api/meetings')
+
 export async function request(path, { method = 'GET', body, params } = {}) {
   const url = `${apiBaseUrl()}${path}${buildQuery(params)}`
   const options = { method, headers: {} }

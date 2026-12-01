@@ -7,7 +7,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .store import NotFoundError, RuleError
+from .schemas import MeetingSummary
+from .store import MeetingRecord, NotFoundError, RuleError, store
 
 LOCAL_ORIGIN = "http://localhost:5173"
 
@@ -75,6 +76,23 @@ async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResp
     return _error(422, message, field)
 
 
+def _summary(meeting: MeetingRecord, task_count: int) -> MeetingSummary:
+    return MeetingSummary(
+        id=meeting.id,
+        title=meeting.title,
+        date=meeting.date,
+        attendees=list(meeting.attendees),
+        task_count=task_count,
+    )
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+# Endpoints are plain `def` so FastAPI runs them in a thread pool; the store's lock
+# keeps concurrent requests from losing updates.
+@app.get("/api/meetings", response_model=list[MeetingSummary])
+def list_meetings() -> list[MeetingSummary]:
+    return [_summary(meeting, count) for meeting, count in store.list_meetings()]
