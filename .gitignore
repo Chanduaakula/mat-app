@@ -3,3 +3,10 @@ node_modules/
 __pycache__/
 .venv/
 .env
+
+backend/.venv/
+.pytest_cache/
+frontend/dist/
+frontend/.env.local
+*.log
+.vite/
