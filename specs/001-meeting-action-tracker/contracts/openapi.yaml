@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: >
     REST + JSON contract for the Meeting Action Tracker backend. There is no authentication.
-    All data is in memory and is lost when the backend restarts. Dates are YYYY-MM-DD strings.
+    All data is in memory and is lost when the backend restarts. Dates are date-only YYYY-MM-DD strings (no time, no time zone; date-time values are rejected).
     Names are compared exactly as typed.
 servers:
   - url: http://localhost:8000
@@ -233,6 +233,7 @@ components:
             meeting_date: { type: string, format: date }
     TaskStatusUpdate:
       type: object
+      additionalProperties: false
       required: [status]
       properties:
         status: { $ref: "#/components/schemas/Status" }

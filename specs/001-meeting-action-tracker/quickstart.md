@@ -7,7 +7,7 @@ no implementation code. See [plan.md](plan.md), [data-model.md](data-model.md), 
 
 ## Prerequisites
 
-- Python 3.12, Node.js 20 or newer, npm, Git.
+- Python 3.12, Node.js 22.12 or newer, npm, Git.
 - For deployment: a GitHub repository containing this project, a Vercel account, and a Render account.
 
 ## Run locally

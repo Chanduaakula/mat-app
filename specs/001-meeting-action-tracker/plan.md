@@ -17,7 +17,7 @@ satisfies the shared-data requirement without a database, push channel, or login
 
 ## Technical Context
 
-**Language/Version**: Python 3.12 (backend); JavaScript (ES2022) with React 19 on Node.js 20 or newer (frontend; developed on Node 24)
+**Language/Version**: Python 3.12 (backend); JavaScript (ES2022) with React 19 on Node.js 22.12 or newer (frontend; developed on Node 24; the test tools Vitest 5 and jsdom 31 require it, and `engines` in `frontend/package.json` records it for Vercel)
 
 **Primary Dependencies**: Backend: FastAPI, Uvicorn, Pydantic v2. Frontend: React, React Router, `@dnd-kit/core` (drag and drop, including touch and keyboard), Vite. No UI component library, no state-management library, no date library.
 
@@ -29,7 +29,7 @@ satisfies the shared-data requirement without a database, push channel, or login
 
 **Project Type**: Web application (separate frontend and backend in one repository)
 
-**Performance Goals**: No formal targets. Page data appears in under 2 seconds on a warm backend (SC-004/SC-005 timing is dominated by the user). Cold start of the free Render instance can take a long time on the first request; the UI shows a loading message and the README documents it.
+**Performance Goals**: No formal targets. Page data appears in under 2 seconds on a warm backend. SC-004 and SC-005 are measured by a person using the app and are not backend performance targets. Cold start of the free Render instance can take a long time on the first request; the UI shows a loading message and the README documents it.
 
 **Constraints**: Backend MUST run as a single worker so all users share one in-memory store. No authentication, database, notifications, comments, email, external calendar, or in-app AI. Claude Code is the only AI agent. Cross-origin calls from the Vercel site to the Render API MUST be allowed via configuration.
 
@@ -127,6 +127,7 @@ frontend/
 │   │   ├── KanbanBoard.jsx      # three columns and draggable cards
 │   │   └── StatusMessage.jsx    # loading, slow-start, and error display
 │   ├── utils/dates.js           # local-date helpers, month grid maths
+│   ├── test/setup.js            # Vitest setup (jest-dom matchers)
 │   └── styles.css
 ├── tests/                       # Vitest + React Testing Library
 ├── index.html
@@ -146,7 +147,7 @@ docs/                            # Assignment reference material
 | Level | Tool | What it proves |
 |---|---|---|
 | Backend unit | pytest | Required-field checks (FR-002, FR-014, FR-021), assignee-must-be-attendee (FR-022), attendee de-duplication (FR-015), default status (FR-023), status change (FR-030), previous-meeting filter and ordering (FR-034, FR-036), no-edit/no-delete (FR-025) |
-| Backend API contract | pytest + test client | Each endpoint's status codes, bodies, and error shape match `contracts/openapi.yaml`; unknown ids return 404; exact name matching on `GET /api/tasks` (FR-003, FR-028) |
+| Backend API contract | pytest + test client | Each endpoint's status codes, bodies, and error shape match `contracts/openapi.yaml` (hand-written tests, no schema-comparison tool); CORS preflight for POST and PATCH succeeds from the configured origin; unknown ids return 404; exact name matching on `GET /api/tasks` (FR-003, FR-028) |
 | Backend demo flow | pytest | The 14-step scenario at API level: two independent clients see shared data; Rahul sees only his task; Completed status is seen by Sheba; the meeting appears in the previous list (SC-001, SC-002, SC-003, SC-007) |
 | Frontend component | Vitest + Testing Library | Name entry validation and switch (FR-001..FR-005); create-meeting modal validation and tags (FR-013..FR-017); add-task assignee choices (FR-021, FR-022); navigation has exactly three items (FR-037); Kanban move handler calls the API and rolls back on failure (FR-030..FR-032) |
 | Manual acceptance | Two browsers | The full 14-step demo and responsive check at 360 px and 1280 px, first locally and then on the deployed Vercel and Render URLs (SC-001, SC-008) |
@@ -156,8 +157,8 @@ is unit-tested, and the gesture itself is verified in the manual two-browser dem
 
 ## Deployment Configuration
 
-- **Backend on Render**: Blueprint `render.yaml` defines one Python web service with root `backend`, build command `pip install -r requirements.txt`, start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT` (one worker), health check path `/health`, `PYTHON_VERSION` pinned to 3.12, and a `CORS_ORIGINS` environment variable set to the Vercel URL.
-- **Frontend on Vercel**: Project root `frontend`, framework preset Vite, build `npm run build`, output `dist`, environment variable `VITE_API_BASE_URL` set to the Render URL, and `vercel.json` rewriting all paths to `index.html`.
+- **Backend on Render**: Blueprint `render.yaml` defines one Python web service with root `backend`, build command `pip install -r requirements.txt`, start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT` (one worker), health check path `/health`, `PYTHON_VERSION` pinned to the full version `3.12.10` (confirm Render accepts it at deploy time), and a `CORS_ORIGINS` environment variable set to the exact Vercel origin (no trailing slash). The backend allows methods `GET, POST, PATCH, OPTIONS` and the `Content-Type` header so browser preflight requests for JSON POST and PATCH succeed.
+- **Frontend on Vercel**: Project root `frontend`, framework preset Vite, Node 22.12 or newer (from `engines` in `frontend/package.json`), build `npm run build`, output `dist`, environment variable `VITE_API_BASE_URL` set to the Render URL, and `vercel.json` rewriting all paths to `index.html`.
 - **Order of deployment**: (1) deploy backend and note its URL; (2) deploy frontend with that URL; (3) set `CORS_ORIGINS` on the backend to the frontend URL and redeploy; (4) run the demo against the live URLs.
 - **README notes** (required deliverable): first request after idle can be slow because of Render cold starts; a backend restart resets all data; Claude Code is the AI coding agent used.
 - Deployment itself needs the user's own GitHub, Vercel, and Render accounts and happens at the implementation stage, not now.

@@ -9,7 +9,7 @@ in `requirements.txt` at implementation time.
 ## 1. Frontend stack
 
 - **Decision**: React 19 with Vite, plain JavaScript (JSX), no TypeScript.
-- **Rationale**: Assignment requires React with Vite recommended. Plain JavaScript avoids a type layer in a small demo (constitution principle II).
+- **Rationale**: Assignment requires React with Vite recommended. Plain JavaScript avoids a type layer in a small demo (constitution principle II). Requires Node.js 22.12 or newer, because Vitest 5 and jsdom 31 need it (Vite 8 alone needs 20.19 or newer); recorded in `engines` in `frontend/package.json`.
 - **Alternatives considered**: TypeScript (safer refactoring, extra setup and typing for no grading benefit); Next.js (not requested, heavier).
 
 ## 2. Backend stack
@@ -38,7 +38,7 @@ in `requirements.txt` at implementation time.
 
 ## 6. Calendar rendering
 
-- **Decision**: Hand-written month grid using the browser's `Date`; the frontend loads all meetings once and groups them by date; navigation only changes the displayed month.
+- **Decision**: Meeting dates are date-only values (`YYYY-MM-DD`) everywhere: the backend uses a date-only type and rejects date-time strings, and the frontend never gives a `YYYY-MM-DD` string to `new Date(string)` (which reads it as UTC and can shift the day). Hand-written month grid using the browser's `Date`, with local dates built from year, month, and day numbers; the frontend loads all meetings once and groups them by date; navigation only changes the displayed month.
 - **Rationale**: A month grid is about 40 lines of logic; a calendar library would be far larger than the feature. Volume is tiny, so client-side grouping is fine. Dates travel as `YYYY-MM-DD` strings and are never converted through UTC, to avoid off-by-one-day errors.
 - **Alternatives considered**: FullCalendar or react-big-calendar (large, hard to style, unnecessary).
 
@@ -69,8 +69,8 @@ in `requirements.txt` at implementation time.
 
 ## 11. CORS and configuration
 
-- **Decision**: Backend reads `CORS_ORIGINS` (comma-separated) and allows those origins plus `http://localhost:5173` for local development. Frontend reads `VITE_API_BASE_URL` at build time.
-- **Rationale**: Frontend and backend are on different domains (Vercel and Render), so the browser blocks calls unless the backend allows the frontend origin. Environment variables keep URLs out of the code.
+- **Decision**: Backend reads `CORS_ORIGINS` (comma-separated exact origins, no trailing slash) and allows those origins plus `http://localhost:5173` for local development. It allows the methods `GET, POST, PATCH, OPTIONS` and the `Content-Type` header, and does not use cookies or credentials. Frontend reads `VITE_API_BASE_URL` at build time and removes any trailing slash.
+- **Rationale**: Frontend and backend are on different domains (Vercel and Render), so the browser blocks calls unless the backend allows the frontend origin. JSON `POST` and `PATCH` requests trigger a browser preflight (`OPTIONS`) request, and the CORS middleware allows only `GET` unless told otherwise, so the allowed methods and the `Content-Type` header must be listed or meeting creation, task creation, and drag and drop would fail on the deployed site while working locally. Environment variables keep URLs out of the code. Vercel preview URLs are different origins and are not allowed unless added to `CORS_ORIGINS`.
 - **Alternatives considered**: Wildcard origin (acceptable for a demo, but an explicit origin is just as easy and safer); a proxy rewrite on Vercel (adds coupling and an extra hop).
 
 ## 12. Validation and error format
@@ -87,6 +87,6 @@ in `requirements.txt` at implementation time.
 
 ## 14. Deployment
 
-- **Decision**: `render.yaml` blueprint for the backend (root `backend`, free plan, health check `/health`, single worker); Vercel project with root `frontend` and an SPA rewrite for the frontend. Backend deployed first, then frontend, then `CORS_ORIGINS` updated.
+- **Decision**: `render.yaml` blueprint for the backend (root `backend`, free plan, health check `/health`, single worker); Vercel project with root `frontend` and an SPA rewrite for the frontend. Backend deployed first, then frontend, then `CORS_ORIGINS` updated. `PYTHON_VERSION` is pinned to the full version `3.12.10`; confirm Render accepts it at deploy time.
 - **Rationale**: Both are required by the assignment. A blueprint file makes the Render setup reproducible and visible in the repository.
 - **Risks noted**: Cold starts (documented in README); in-memory data reset on restart or redeploy (accepted); deployment needs the user's accounts and a pushed GitHub repository.
