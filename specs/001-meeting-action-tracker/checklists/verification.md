@@ -19,6 +19,15 @@ CORS preflight for POST and PATCH; concurrent task creation and status updates; 
 Previous Meetings "before" date in four time zones; the drag-and-drop move decision and a
 keyboard drag through the real `@dnd-kit` code with stubbed layout.
 
+### Repository checks before deployment (part of T068)
+
+Done on 2026-12-01; the live-service part of T068 is still open.
+
+- Both suites and `npm run build` pass again on the final code (112 backend tests, 122 frontend tests).
+- `.specify/`, `.claude/` skills, `specs/` (spec, plan, research, data model, API contract, quickstart, tasks, checklists), the constitution, `README.md`, `render.yaml`, and `frontend/vercel.json` are present and tracked.
+- No `.env`, virtual environment, `node_modules`, build output, or local settings file is tracked, and a scan of tracked text files found no secret-like values.
+- The Git history shows the stages in order: initialization, constitution, specification, clarification, plan, tasks, analysis fixes, then implementation phases 1 to 10.
+
 ## Local two-browser demonstration
 
 Run on 2026-12-01 against the local backend and frontend (T057, T058, T056).
@@ -77,4 +86,77 @@ _To be filled in (T064)._
 
 ## Requirements traceability
 
-_To be filled in (T067)._
+Every requirement and success criterion, the check that proves it, and its status (T067).
+
+Abbreviations. Backend tests: `api` = `backend/tests/test_api.py`, `store` = `backend/tests/test_store.py`,
+`demo` = `backend/tests/test_demo_flow.py`. Frontend tests (all in `frontend/tests/`): `NameEntry`,
+`UserContext`, `App`, `NavBar`, `Calendar` (CalendarPage), `MonthGrid`, `Modal` (CreateMeetingModal),
+`Details` (MeetingDetailsPage), `AddTask`, `Kanban` (KanbanBoard), `MyTasks`, `Previous`
+(PreviousMeetingsPage), `Status` (StatusMessage), `client`, `dates`. **Browser** = the scripted Chrome
+runs described above (local, and the production build against a Render-style backend).
+Status: **Verified** = automated test and/or browser run passed; **Pending** = needs the live
+deployment; **By absence** = a "must not" requirement shown by review, not by a test.
+
+| Requirement | Proof | Status |
+|---|---|---|
+| FR-001 Name Entry shown when no name; other screens blocked | `NameEntry` (field shown, other routes redirect), Browser step 1 | Verified |
+| FR-002 Name required; blank rejected | `NameEntry` (empty, whitespace-only) | Verified |
+| FR-003 Names stored and compared exactly | `UserContext`, `NameEntry` (`rahul`), `api` (exact, case, spaces, symbols), `store` | Verified |
+| FR-004 Continue opens the calendar and shows the name | `NameEntry`, Browser step 2 | Verified |
+| FR-005 "Not you? Switch" | `NameEntry`, Browser extra step | Verified |
+| FR-006 No login, password, registration, or roles | Code review: no such code or dependency exists | By absence |
+| FR-007 Monthly grid, current month first | `Calendar`, `MonthGrid`, `dates` | Verified |
+| FR-008 Previous and next month | `Calendar` | Verified |
+| FR-009 Meetings on their dates, several per day | `MonthGrid`, `api` (calendar list), Browser step 4 | Verified |
+| FR-010 "+ New Meeting" button | `Calendar`, Browser step 3 | Verified |
+| FR-011 Selecting a meeting opens details | `MonthGrid` (link), Browser step 5 | Verified |
+| FR-012 Meetings visible to all users, browsers, devices | `api` (shared between clients), `demo`, Browser steps 6 and 7 | Verified (two sessions of one browser product) |
+| FR-013 Pop-up with title, date, attendee tags, Create, Cancel | `Modal`, Browser step 3 | Verified |
+| FR-014 Title and date required | `Modal`, `api` (title and date cases), `store` | Verified |
+| FR-015 Attendee tags: add, remove, ignore empty, collapse duplicates | `Modal`, `api`, `store` | Verified |
+| FR-016 Create saves, closes, shows on its date | `Calendar`, Browser steps 3 and 4 | Verified |
+| FR-017 Cancel saves nothing | `Modal`, `Calendar` | Verified |
+| FR-018 Past, present, and future dates accepted | `api` (three dates), Browser (10 Sep 2026 is in the past) | Verified |
+| FR-019 Details show title, date, attendees, tasks | `Details`, `api`, Browser step 5 | Verified |
+| FR-020 "+ Add Task" and Back link | `Details` | Verified |
+| FR-021 Task needs title and assignee | `AddTask`, `api`, `store` | Verified |
+| FR-022 Assignee must be an attendee; only attendees offered | `AddTask`, `api` (exact match), `store`, Browser step 5 (option list) | Verified |
+| FR-023 New task starts as To Do | `api`, `store`, Browser step 5 | Verified |
+| FR-024 Anyone can add tasks to any meeting | `api` (second client adds), `demo` | Verified |
+| FR-025 No task edit or delete | `api` (PUT/DELETE/PATCH other fields give 404/405 or 422), `Details` (no controls) | Verified |
+| FR-026 Empty task list message; no-attendee message | `Details`, `AddTask`, `api` | Verified |
+| FR-027 Three columns | `Kanban` | Verified |
+| FR-028 Only tasks assigned to the current name | `api`, `MyTasks`, `demo`, Browser step 8 | Verified |
+| FR-029 Card shows task and meeting title | `Kanban` | Verified |
+| FR-030 Drag a card from any column to any other | `Kanban` (drop decision and a keyboard drag through real dnd-kit), `api` (any status to any), Browser (mouse, touch, keyboard) | Verified |
+| FR-031 Status saved and visible to others | `api` (second client sees it), `demo`, Browser steps 9 to 13 | Verified |
+| FR-032 Failed save returns the card and shows an error | `MyTasks` (rollback) | Verified in unit test only; no failure was injected in the browser |
+| FR-033 Empty My Tasks message | `MyTasks`, Browser (after restart) | Verified |
+| FR-034 Previous = before the viewer's local date, all meetings, total task count | `api` (strictly before, no user involved, counts), `Previous` (local date in four time zones), Browser (five time zones) | Verified |
+| FR-035 Selecting a previous meeting opens details | `Previous` | Verified |
+| FR-036 Most recent first; empty state | `api` (descending, ties), `Previous` (empty), Browser (after restart) | Verified |
+| FR-037 Navigation has only three items | `NavBar` (five routes), `App` | Verified |
+| FR-038 Data in the shared backend; only the name in the browser | `UserContext` (only one key), Browser extra step (storage keys) | Verified |
+| FR-039 Data may be lost on restart | Browser (restart check), README note | Verified |
+| FR-040 Loading and error states | `Status`, `client`, error and Retry cases in `Calendar`, `Details`, `MyTasks`, `Previous`; Browser (blocked origin shows the error) | Verified |
+| FR-041 Usable at phone and desktop widths | Browser (six screens at 360 px and 1280 px, screenshots inspected) | Verified in Chrome only |
+| FR-042 No excluded features | Code and dependency review: no auth, database, notifications, comments, email or calendar integration, task edit or delete, or AI features | By absence |
+| FR-043 Past meetings stay on the calendar | `api` (calendar list includes past), Browser (10 Sep 2026 visible) | Verified |
+| FR-044 Tasks can be added to and moved in past meetings | `api`, Browser (the demo meeting is in the past) | Verified |
+| SC-001 The 14-step demonstration passes | `demo`; Browser 13 of 13 steps locally and 13 of 13 on the production build | Verified locally; **Pending** on the live Vercel and Render services (T064) |
+| SC-002 New meeting visible to a second user on their next load | `api`, `demo`, Browser steps 6 and 7 | Verified |
+| SC-003 Status change visible to a second user on their next load | `api`, `demo`, Browser steps 11 to 13 | Verified |
+| SC-004 First-time user reaches the calendar in under 15 seconds | Not timed with a person; the scripted run completes the step within seconds | **Not measured by a human** |
+| SC-005 Meeting plus three tasks in under 3 minutes | Not timed with a person; the scripted run does it in seconds | **Not measured by a human** |
+| SC-006 Missing required fields rejected with a message, nothing created | `api`, `store`, `NameEntry`, `Modal`, `AddTask` | Verified (not repeated in the browser) |
+| SC-007 No other person's tasks on My Tasks | `api`, `demo`, `MyTasks`, Browser step 8 | Verified |
+| SC-008 Every screen works at 360 px and 1280 px | Browser (12 of 12 screen and width checks) | Verified in Chrome only |
+| SC-009 Every requirement traceable | This table | Verified |
+
+### Known gaps, stated plainly
+
+- The live deployment on Vercel and Render has not been done or tested (T063, T064). Until it is, SC-001 and the "both services working together" criterion are verified only on one machine.
+- No person has run the demonstration by hand in two different browser products. Only Chrome was used.
+- SC-004 and SC-005 are not measured with a person.
+- The render and Vercel settings (`PYTHON_VERSION` `3.12.10`, Node version, the Vercel rewrite) are unconfirmed until deployment.
+- A real touch drag was verified in an emulated phone viewport in Chrome, not on a physical phone.
