@@ -1,0 +1,238 @@
+openapi: 3.1.0
+info:
+  title: MAT API
+  version: 1.0.0
+  description: >
+    REST + JSON contract for the Meeting Action Tracker backend. There is no authentication.
+    All data is in memory and is lost when the backend restarts. Dates are YYYY-MM-DD strings.
+    Names are compared exactly as typed.
+servers:
+  - url: http://localhost:8000
+    description: Local development
+paths:
+  /health:
+    get:
+      summary: Health check (also used to wake a sleeping Render instance)
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: ok }
+  /api/meetings:
+    get:
+      summary: List meetings
+      description: >
+        Without `before`, returns all meetings ordered by date ascending (ties by creation order),
+        used by the calendar. With `before`, returns only meetings whose date is strictly earlier
+        than that date, ordered by date descending (ties newest created first), used by Previous
+        Meetings. The client sends its own local date as `before`.
+      operationId: listMeetings
+      parameters:
+        - name: before
+          in: query
+          required: false
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Meetings with task counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/MeetingSummary" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    post:
+      summary: Create a meeting
+      operationId: createMeeting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MeetingCreate" }
+      responses:
+        "201":
+          description: Meeting created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeetingDetail" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/meetings/{meetingId}:
+    get:
+      summary: Get one meeting with its tasks
+      operationId: getMeeting
+      parameters:
+        - $ref: "#/components/parameters/MeetingId"
+      responses:
+        "200":
+          description: Meeting details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeetingDetail" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/meetings/{meetingId}/tasks:
+    post:
+      summary: Add a task to a meeting (anyone may; assignee must be an attendee)
+      operationId: createTask
+      parameters:
+        - $ref: "#/components/parameters/MeetingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskCreate" }
+      responses:
+        "201":
+          description: Task created with status todo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/tasks:
+    get:
+      summary: List tasks assigned to a name (My Tasks)
+      description: >
+        Returns tasks across all meetings whose assignee exactly equals `assignee`, in creation
+        order. A name with no tasks returns an empty list.
+      operationId: listTasksByAssignee
+      parameters:
+        - name: assignee
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Tasks with their meeting titles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TaskWithMeeting" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/tasks/{taskId}:
+    patch:
+      summary: Change a task's status (the only change a task allows)
+      operationId: updateTaskStatus
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskStatusUpdate" }
+      responses:
+        "200":
+          description: Updated task (also returned when the status is unchanged)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+components:
+  parameters:
+    MeetingId:
+      name: meetingId
+      in: path
+      required: true
+      schema: { type: string }
+  responses:
+    ValidationError:
+      description: A required field is missing/blank or a business rule failed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Meeting or task does not exist
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Status:
+      type: string
+      enum: [todo, in_progress, completed]
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string, description: Human-readable message shown to the user }
+        field:
+          type: [string, "null"]
+          description: Name of the offending field, if any (title, date, attendees, assignee, status)
+    MeetingCreate:
+      type: object
+      required: [title, date]
+      properties:
+        title: { type: string }
+        date: { type: string, format: date }
+        attendees:
+          type: array
+          items: { type: string }
+          default: []
+    MeetingSummary:
+      type: object
+      required: [id, title, date, attendees, task_count]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        date: { type: string, format: date }
+        attendees:
+          type: array
+          items: { type: string }
+        task_count: { type: integer, minimum: 0 }
+    MeetingDetail:
+      allOf:
+        - $ref: "#/components/schemas/MeetingSummary"
+        - type: object
+          required: [tasks]
+          properties:
+            tasks:
+              type: array
+              description: In creation order
+              items: { $ref: "#/components/schemas/Task" }
+    TaskCreate:
+      type: object
+      required: [title, assignee]
+      properties:
+        title: { type: string }
+        assignee:
+          type: string
+          description: Must exactly equal one of the meeting's attendees
+    Task:
+      type: object
+      required: [id, meeting_id, title, assignee, status]
+      properties:
+        id: { type: string }
+        meeting_id: { type: string }
+        title: { type: string }
+        assignee: { type: string }
+        status: { $ref: "#/components/schemas/Status" }
+    TaskWithMeeting:
+      allOf:
+        - $ref: "#/components/schemas/Task"
+        - type: object
+          required: [meeting_title, meeting_date]
+          properties:
+            meeting_title: { type: string }
+            meeting_date: { type: string, format: date }
+    TaskStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/Status" }
