@@ -81,15 +81,15 @@ description: "Task list for Meeting Action Tracker (MAT) implementation"
 
 ### Tests for User Story 1
 
-- [ ] T021 [P] [US1] Write `frontend/tests/UserContext.test.jsx`: name is saved as typed (case and inner spaces kept), survives re-render, clearing removes it, a storage failure does not crash the app, and after saving a name the only key in browser storage is the name key (no meeting or task data) - Refs: FR-003, FR-038; Done when: test fails before T023 and passes after
-- [ ] T022 [P] [US1] Write `frontend/tests/NameEntryPage.test.jsx`: empty and whitespace-only names show a required message and stay on the page; `Sheba` plus Continue navigates to `/calendar`; "Not you? Switch" returns to Name Entry and clears the name; `rahul` is stored as `rahul` - Refs: FR-001 to FR-005; Done when: tests fail before T024 and pass after
+- [x] T021 [P] [US1] Write `frontend/tests/UserContext.test.jsx`: name is saved as typed (case and inner spaces kept), survives re-render, clearing removes it, a storage failure does not crash the app, and after saving a name the only key in browser storage is the name key (no meeting or task data) - Refs: FR-003, FR-038; Done when: test fails before T023 and passes after
+- [x] T022 [P] [US1] Write `frontend/tests/NameEntryPage.test.jsx`: empty and whitespace-only names show a required message and stay on the page; `Sheba` plus Continue navigates to `/calendar`; "Not you? Switch" returns to Name Entry and clears the name; `rahul` is stored as `rahul` - Refs: FR-001 to FR-005; Done when: tests fail before T024 and pass after
 
 ### Implementation for User Story 1
 
-- [ ] T023 [US1] Create `frontend/src/context/UserContext.jsx` holding the current name in `localStorage` under one key (wrapped in try/catch), with `setName` and `clearName`, and wrap the app in it (depends on T020) - Refs: FR-003, FR-006, FR-038, research.md section 9; Done when: T021 passes
-- [ ] T024 [US1] Create `frontend/src/pages/NameEntryPage.jsx` with a labelled name field, a Continue button, a visible required-name error, and navigation to `/calendar` (depends on T023) - Refs: FR-001, FR-002, FR-004; Done when: T022 name and Continue cases pass
-- [ ] T025 [US1] Add a route guard in `frontend/src/App.jsx` redirecting every route except `/` to Name Entry when no name is set, and redirecting `/` to `/calendar` when a name exists - Refs: FR-001; Done when: opening `/my-tasks` with no name lands on Name Entry
-- [ ] T026 [US1] Show the current name and the "Not you? Switch" link in `frontend/src/components/NavBar.jsx`; the link clears the name and returns to Name Entry (depends on T023) - Refs: FR-004, FR-005; Done when: T022 switch case passes
+- [x] T023 [US1] Create `frontend/src/context/UserContext.jsx` holding the current name in `localStorage` under one key (wrapped in try/catch), with `setName` and `clearName`, and wrap the app in it (depends on T020) - Refs: FR-003, FR-006, FR-038, research.md section 9; Done when: T021 passes
+- [x] T024 [US1] Create `frontend/src/pages/NameEntryPage.jsx` with a labelled name field, a Continue button, a visible required-name error, and navigation to `/calendar` (depends on T023) - Refs: FR-001, FR-002, FR-004; Done when: T022 name and Continue cases pass
+- [x] T025 [US1] Add a route guard in `frontend/src/App.jsx` redirecting every route except `/` to Name Entry when no name is set, and redirecting `/` to `/calendar` when a name exists - Refs: FR-001; Done when: opening `/my-tasks` with no name lands on Name Entry
+- [x] T026 [US1] Show the current name and the "Not you? Switch" link in `frontend/src/components/NavBar.jsx`; the link clears the name and returns to Name Entry (depends on T023) - Refs: FR-004, FR-005; Done when: T022 switch case passes
 
 **Checkpoint**: Story 1 works alone. Commit: `feat: add name entry and user switching`
 

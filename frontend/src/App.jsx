@@ -1,5 +1,7 @@
-import { Route, Routes } from 'react-router-dom'
+import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import NavBar from './components/NavBar.jsx'
+import { useUser } from './context/UserContext.jsx'
+import NameEntryPage from './pages/NameEntryPage.jsx'
 
 function NotFound() {
   return (
@@ -10,13 +12,47 @@ function NotFound() {
   )
 }
 
+// Every screen except Name Entry needs a current name.
+function RequireName() {
+  const { name } = useUser()
+  if (!name) return <Navigate to="/" replace />
+  return <Outlet />
+}
+
+function Home() {
+  const { name } = useUser()
+  return name ? <Navigate to="/calendar" replace /> : <NameEntryPage />
+}
+
+function UserArea() {
+  const { name, clearName } = useUser()
+  return (
+    <>
+      <span>
+        Signed in as <strong>{name}</strong>
+      </span>
+      <Link to="/" onClick={clearName}>
+        Not you? Switch
+      </Link>
+    </>
+  )
+}
+
 export default function App() {
+  const { name } = useUser()
   return (
     <div className="app">
-      <NavBar />
+      {name && (
+        <NavBar>
+          <UserArea />
+        </NavBar>
+      )}
       <main className="content">
         <Routes>
-          <Route path="*" element={<NotFound />} />
+          <Route path="/" element={<Home />} />
+          <Route element={<RequireName />}>
+            <Route path="*" element={<NotFound />} />
+          </Route>
         </Routes>
       </main>
     </div>
